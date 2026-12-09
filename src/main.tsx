@@ -10,6 +10,7 @@ import { persister } from './lib/persister';
 import { queryClient } from './lib/queryClient';
 import { CacheErrorBoundary } from './components/CacheErrorBoundary';
 import { initGA } from './lib/ga';
+import { clearLegacyStorage } from './utils/legacyStorage';
 
 import { useToastCenterStore } from './stores/toastCenterStore';
 import useMediaQuery from './hooks/useMediaQuery';
@@ -17,6 +18,7 @@ import useMediaQuery from './hooks/useMediaQuery';
 import IcCircleCheckFill from './assets/icons/normal/ic_circleCheck_fill.svg?react';
 import IcCircleExclamationFill from './assets/icons/normal/ic_circleExclamation_fill.svg?react';
 
+clearLegacyStorage();
 initGA();
 
 const AppToaster = () => {

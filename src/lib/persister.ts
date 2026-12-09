@@ -2,9 +2,6 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 
 export const PERSISTED_CACHE_KEY = 'REACT_QUERY_OFFLINE_CACHE';
 
-// 예전 버전이 localStorage에 남긴 캐시를 지운다
-localStorage.removeItem(PERSISTED_CACHE_KEY);
-
 // 새로고침 깜빡임을 가리는 임시 장치. 근본 해결과 제거는 docs/backlog.md P2-12.
 // 레이아웃 로딩 상태를 고치기 전에 지우면 깜빡임이 돌아온다.
 export const persister = createAsyncStoragePersister({
