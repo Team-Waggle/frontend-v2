@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { useAuthStore } from '../stores/authStore';
 import { REFRESH_TOKEN_URL } from '../constants/endpoint';
+import { signOut } from '../utils/signOut';
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_BASE_URL,
@@ -57,7 +58,7 @@ axiosInstance.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         return axiosInstance(originalRequest);
       } catch (refreshError) {
-        useAuthStore.getState().logout();
+        signOut();
         window.location.href = '/';
         return Promise.reject(refreshError);
       }
