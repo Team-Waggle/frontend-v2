@@ -61,6 +61,8 @@ createRoot(document.getElementById('root')!).render(
       persistOptions={{
         persister,
         maxAge: 1000 * 60 * 60 * 24,
+        // 배포마다 이전 형식의 캐시를 버린다
+        buster: __BUILD_ID__,
       }}
     >
       <HelmetProvider>
