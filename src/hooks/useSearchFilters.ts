@@ -58,21 +58,23 @@ export const useSearchFilters = ({
     );
 
   const onToggleJob = (label: string) => {
-    setSelectedJobs((prev) => {
-      const exists = prev.some((j) => j.id === label);
-      if (exists) return prev.filter((j) => j.id !== label);
-      trackEvent({ action: 'filter_job', label });
-      return [...prev, { id: label, label }];
-    });
+    const isAdding = !selectedJobs.some((j) => j.id === label);
+    setSelectedJobs((prev) =>
+      prev.some((j) => j.id === label)
+        ? prev.filter((j) => j.id !== label)
+        : [...prev, { id: label, label }],
+    );
+    if (isAdding) trackEvent({ action: 'filter_job', label });
   };
 
   const onToggleSkill = (skill: Skill) => {
-    setSelectedSkills((prev) => {
-      const exists = prev.some((s) => s.id === skill.id);
-      if (exists) return prev.filter((s) => s.id !== skill.id);
-      trackEvent({ action: 'filter_skill', label: skill.label });
-      return [...prev, skill];
-    });
+    const isAdding = !selectedSkills.some((s) => s.id === skill.id);
+    setSelectedSkills((prev) =>
+      prev.some((s) => s.id === skill.id)
+        ? prev.filter((s) => s.id !== skill.id)
+        : [...prev, skill],
+    );
+    if (isAdding) trackEvent({ action: 'filter_skill', label: skill.label });
   };
 
   useEffect(() => {

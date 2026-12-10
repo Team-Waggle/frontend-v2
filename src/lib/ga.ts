@@ -6,6 +6,7 @@ export const initGA = () => {
 
   ReactGA.initialize(measurementId, {
     testMode: import.meta.env.DEV,
+    gtagOptions: { send_page_view: false },
   });
 };
 
