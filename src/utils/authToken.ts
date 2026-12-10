@@ -1,5 +1,6 @@
 import { postRefresh } from '../api/auth';
 import { useAuthStore } from '../stores/authStore';
+import { signOut } from './signOut';
 
 const TOKEN_EXPIRY_SKEW_MS = 1000;
 
@@ -25,7 +26,7 @@ export const isAccessTokenExpired = (accessToken: string) => {
 };
 
 export const ensureFreshAccessToken = async () => {
-  const { accessToken, setAccessToken, logout } = useAuthStore.getState();
+  const { accessToken, setAccessToken } = useAuthStore.getState();
 
   if (accessToken && !isAccessTokenExpired(accessToken)) {
     return true;
@@ -36,7 +37,7 @@ export const ensureFreshAccessToken = async () => {
     setAccessToken(data.accessToken);
     return true;
   } catch {
-    logout();
+    signOut();
     return false;
   }
 };

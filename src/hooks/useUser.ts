@@ -23,6 +23,7 @@ import {
 } from '../api/user';
 import { deleteApplication } from '../api/team';
 import { useOnboardingStore } from '../stores/onboardingStore';
+import { signOut } from '../utils/signOut';
 
 // 사용자 조회
 export const useGetUserDetail = (userId: string) => {
@@ -78,18 +79,11 @@ export const usePutUserMe = () => {
 
 // 회원 탈퇴
 export const useDeleteUserMe = () => {
-  const queryClient = useQueryClient();
-  const logout = useAuthStore((state) => state.logout);
-  const setPendingTermsAfterProfileCreation = useOnboardingStore(
-    (state) => state.setPendingTermsAfterProfileCreation,
-  );
   const navigate = useNavigate();
   return useMutation({
     mutationFn: deleteUserMe,
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ['me'] });
-      setPendingTermsAfterProfileCreation(false);
-      logout();
+      signOut();
       navigate('/');
     },
   });

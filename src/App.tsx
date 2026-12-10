@@ -4,6 +4,7 @@ import { useAuthStore } from './stores/authStore';
 import { useStompClient } from './hooks/useStompClient';
 import { usePageTracking } from './hooks/usePageTracking';
 import { ensureFreshAccessToken } from './utils/authToken';
+import { signOut } from './utils/signOut';
 import Sidebar from './components/Sidebar';
 import FloatingMessageButton from './components/Message/FloatingMessageButton';
 import BottomNavigation from './components/BottomNavigation';
@@ -23,7 +24,7 @@ function App() {
       try {
         await ensureFreshAccessToken();
       } catch {
-        useAuthStore.getState().logout();
+        signOut();
       } finally {
         useAuthStore.getState().setAuthLoading(false);
       }

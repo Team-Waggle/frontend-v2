@@ -10,6 +10,7 @@ import { persister } from './lib/persister';
 import { queryClient } from './lib/queryClient';
 import { CacheErrorBoundary } from './components/CacheErrorBoundary';
 import { initGA } from './lib/ga';
+import { clearLegacyStorage } from './utils/legacyStorage';
 
 import { useToastCenterStore } from './stores/toastCenterStore';
 import useMediaQuery from './hooks/useMediaQuery';
@@ -17,6 +18,7 @@ import useMediaQuery from './hooks/useMediaQuery';
 import IcCircleCheckFill from './assets/icons/normal/ic_circleCheck_fill.svg?react';
 import IcCircleExclamationFill from './assets/icons/normal/ic_circleExclamation_fill.svg?react';
 
+clearLegacyStorage();
 initGA();
 
 const AppToaster = () => {
@@ -61,6 +63,8 @@ createRoot(document.getElementById('root')!).render(
       persistOptions={{
         persister,
         maxAge: 1000 * 60 * 60 * 24,
+        // 배포마다 이전 형식의 캐시를 버린다
+        buster: __BUILD_ID__,
       }}
     >
       <HelmetProvider>
