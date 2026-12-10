@@ -1,5 +1,4 @@
 import { redirect, type LoaderFunctionArgs } from 'react-router-dom';
-import { postRefresh } from '../api/auth';
 import { getPostDetail } from '../api/post';
 import { GetTeamDetail } from '../api/team';
 import { postDetailQueryOptions } from '../hooks/usePost';
@@ -11,6 +10,7 @@ import {
   ensureFreshAccessToken,
   isAccessTokenExpired,
 } from '../utils/authToken';
+import { refreshAccessToken } from '../api/refreshAccessToken';
 
 type RouteLoader = (args: LoaderFunctionArgs) => Promise<unknown> | unknown;
 
@@ -82,15 +82,14 @@ const validateWritableTeam = async (teamId: number): Promise<TeamResponse> => {
 };
 
 export const requireAuthLoader = async () => {
-  const { accessToken, setAccessToken } = useAuthStore.getState();
+  const { accessToken } = useAuthStore.getState();
 
   if (accessToken && !isAccessTokenExpired(accessToken)) {
     return null;
   }
 
   try {
-    const data = await postRefresh();
-    setAccessToken(data.accessToken);
+    await refreshAccessToken();
     return null;
   } catch {
     unAuthorizedResponse();
