@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useMessageStore } from '../stores/messageStore';
 import { getWsToken } from '../api/message';
 import { handleSendErrorFrame } from '../utils/messageSendError';
+import { applyIncomingMessage } from '../utils/conversationCache';
 import type {
   ConversationResponse,
   CursorResponse,
@@ -25,6 +26,8 @@ const MAX_RECONNECT_ATTEMPTS = 5;
 const PAUSE_AFTER_MAX_ATTEMPTS = 5 * 60_000;
 // 서버 heartbeat 간격 (서버 설정: longArrayOf(10_000L, 10_000L))
 const HEARTBEAT_MS = 10_000;
+// 직접 고친 대화 목록 캐시를 서버 값으로 다시 맞추는 간격. 그사이 온 메시지는 한 번의 요청으로 묶는다
+const CONVERSATIONS_RESYNC_MS = 3_000;
 
 export const useStompClient = (partnerId?: string) => {
   const queryClient = useQueryClient();
@@ -34,8 +37,10 @@ export const useStompClient = (partnerId?: string) => {
   // 재시도 횟수를 ref로 관리 — 두 effect 간 공유 및 리셋 가능
   const reconnectAttemptsRef = useRef(0);
   const isReconnectingRef = useRef(false);
-  const accessToken = useAuthStore((state) => state.accessToken);
-  const isFirstConnectRef = useRef(true);
+  // 연결 인증은 일회용 WS 토큰으로 끝나므로, 액세스 토큰이 갱신돼도 다시 연결하지 않는다
+  const isLoggedIn = useAuthStore((state) => !!state.accessToken);
+  const hasConnectedRef = useRef(false);
+  const resyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const partnerIdRef = useRef(partnerId);
   useEffect(() => {
@@ -57,9 +62,16 @@ export const useStompClient = (partnerId?: string) => {
   );
 
   useEffect(() => {
-    if (!accessToken) return;
+    if (!isLoggedIn) {
+      hasConnectedRef.current = false;
+      return;
+    }
 
     let cancelled = false;
+    const clearResyncTimer = () => {
+      if (resyncTimerRef.current) clearTimeout(resyncTimerRef.current);
+      resyncTimerRef.current = null;
+    };
     isReconnectingRef.current = false;
     reconnectAttemptsRef.current = 0;
 
@@ -98,8 +110,7 @@ export const useStompClient = (partnerId?: string) => {
               });
             }
 
-            // 재연결 시 끊긴 동안 놓친 메시지 동기화
-            if (!isFirstConnectRef.current) {
+            if (hasConnectedRef.current) {
               queryClient.invalidateQueries({ queryKey: ['conversations'] });
               const currentPartnerId = partnerIdRef.current;
               if (currentPartnerId) {
@@ -108,8 +119,9 @@ export const useStompClient = (partnerId?: string) => {
                 });
               }
             }
-            isFirstConnectRef.current = false;
+            hasConnectedRef.current = true;
 
+            // 재연결하면 이전 연결의 구독이 사라지므로 연결마다 다시 구독한다
             // 서버는 전송 실패만 알려 준다. 성공 응답은 없다
             client.subscribe('/user/queue/errors', (frame) => {
               handleSendErrorFrame(frame.body);
@@ -135,40 +147,44 @@ export const useStompClient = (partnerId?: string) => {
                 appendRealtimeMessage(msg);
               }
 
-              // 대화 목록 낙관적 업데이트
-              queryClient.setQueryData<
-                InfiniteData<CursorResponse<ConversationResponse>>
-              >(['conversations', undefined], (old) => {
-                if (!old) return old;
-                return {
-                  ...old,
-                  pages: old.pages.map((page) => ({
-                    ...page,
-                    data: page.data.map((conv) => {
-                      if (String(conv.partner.id) === senderIdStr) {
-                        return {
-                          ...conv,
-                          lastMessage: {
-                            id: msg.id,
-                            content: msg.content,
-                            createdAt: msg.createdAt,
-                          },
-                          unreadCount:
-                            currentPartnerIdStr === senderIdStr
-                              ? conv.unreadCount
-                              : conv.unreadCount + 1,
-                        };
-                      }
-                      return conv;
-                    }),
-                  })),
-                };
-              });
-
+              // 메시지 내역은 다시 불러오지 않는다. 열린 방은 realtimeMessages로 보여 주고, 닫힌 방의 캐시는 방을 나갈 때 지워진다
+              const listKey = ['conversations', undefined];
+              const list =
+                queryClient.getQueryData<
+                  InfiniteData<CursorResponse<ConversationResponse>>
+                >(listKey);
+              if (list) {
+                const { data, found } = applyIncomingMessage(
+                  list,
+                  msg,
+                  currentPartnerIdStr === senderIdStr,
+                );
+                if (found) {
+                  queryClient.setQueryData(listKey, data);
+                  if (!resyncTimerRef.current) {
+                    resyncTimerRef.current = setTimeout(() => {
+                      resyncTimerRef.current = null;
+                      queryClient.invalidateQueries({
+                        queryKey: listKey,
+                        exact: true,
+                      });
+                    }, CONVERSATIONS_RESYNC_MS);
+                  }
+                } else {
+                  // 새 대화이거나 아직 안 불러온 페이지에 있는 대화
+                  clearResyncTimer();
+                  queryClient.invalidateQueries({
+                    queryKey: listKey,
+                    exact: true,
+                  });
+                }
+              }
+              // 검색 결과는 다음에 볼 때 새로 불러온다
               queryClient.invalidateQueries({
-                queryKey: ['messages', msg.sender.id],
+                queryKey: ['conversations'],
+                predicate: (query) => query.queryKey[1] !== undefined,
+                refetchType: 'none',
               });
-              queryClient.invalidateQueries({ queryKey: ['conversations'] });
             });
           },
 
@@ -241,12 +257,12 @@ export const useStompClient = (partnerId?: string) => {
 
     return () => {
       cancelled = true;
-      isFirstConnectRef.current = true;
+      clearResyncTimer();
       clientRef.current?.deactivate();
       clientRef.current = null;
       setStompClient(null);
     };
-  }, [accessToken]);
+  }, [isLoggedIn]);
 
   useEffect(() => {
     if (partnerId) {
