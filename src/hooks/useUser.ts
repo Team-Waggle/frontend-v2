@@ -1,7 +1,15 @@
 import { useNavigate } from 'react-router';
 import { useAuthStore } from '../stores/authStore';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TeamResponse } from '../types/api/team';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import type {
+  CursorNotificationResponse,
+  TeamResponse,
+} from '../types/api/team';
 import type { UserMeResponse } from '../types/api/user';
 import {
   getUserDetail,
@@ -196,12 +204,18 @@ export const useGetUserTeams = (userId: string) => {
 };
 
 // 본인 알림 목록 조회
+// 페이지 구조가 아닌 예전 캐시가 복원돼도 섞이지 않게 ['my-notifications']와 다른 키를 쓴다
 export const useGetNotifications = () => {
   const accessToken = useAuthStore((state) => state.accessToken);
 
-  return useQuery({
-    queryKey: ['my-notifications'],
-    queryFn: getNotifications,
+  return useInfiniteQuery({
+    queryKey: ['my-notifications', 'list'],
+    queryFn: ({ pageParam }) => getNotifications(pageParam),
+    initialPageParam: null as CursorNotificationResponse['nextCursor'],
+    getNextPageParam: (lastPage) =>
+      lastPage.hasNext && lastPage.nextCursor != null
+        ? lastPage.nextCursor
+        : undefined,
     enabled: !!accessToken,
     refetchOnWindowFocus: false,
   });

@@ -5,6 +5,7 @@ import {
   usePatchNotificationsRead,
   usePatchNotificationsReadAll,
 } from '../../hooks/useUser';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 import type {
   NotificationResponse,
   NotificationType,
@@ -112,7 +113,21 @@ const Notifications = ({
   notificationCountData,
 }: NotificationsProps) => {
   const navigate = useNavigate();
-  const { data: mynotificationsData } = useGetNotifications();
+  const {
+    data: mynotificationsData,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = useGetNotifications();
+  const notifications =
+    mynotificationsData?.pages.flatMap((page) => page.data) ?? [];
+  const { sentinelRef, rootRef } = useInfiniteScroll({
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  });
   const { mutate: patchRead } = usePatchNotificationsRead();
   const { mutate: patchReadAll } = usePatchNotificationsReadAll();
 
@@ -151,10 +166,13 @@ const Notifications = ({
             모두 읽음 처리
           </BaseButton>
         </div>
-        {mynotificationsData?.data?.length !== 0 && (
-          <div className="flex h-full justify-between overflow-y-scroll pl-[2.2rem] pr-[0.8rem]">
+        {notifications.length > 0 && (
+          <div
+            ref={rootRef}
+            className="flex h-full justify-between overflow-y-scroll pl-[2.2rem] pr-[0.8rem]"
+          >
             <div className="flex flex-col gap-[1rem]">
-              {mynotificationsData?.data?.map((data) => {
+              {notifications.map((data) => {
                 const config = NOTIFICATION_CONFIG[data.type];
                 const Icon = config.Icon;
                 return (
@@ -207,10 +225,11 @@ const Notifications = ({
                   </div>
                 );
               })}
+              <div ref={sentinelRef} />
             </div>
           </div>
         )}
-        {mynotificationsData?.data?.length === 0 && (
+        {mynotificationsData && notifications.length === 0 && (
           <div className="flex h-full flex-col justify-center px-[2.2rem]">
             <div className="flex flex-col items-center gap-[1.8rem]">
               <NoNotificaitionIcon width={55} height={53} />
