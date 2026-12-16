@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 
 import { useGetConversations } from '../../hooks/useMessage';
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll';
 
 import MessageListItem from './MessageListItem';
 import MessageSearchBox from './MessageSearchBox';
@@ -17,8 +18,6 @@ const MessageList = () => {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
-
   const {
     data,
     isLoading,
@@ -26,27 +25,24 @@ const MessageList = () => {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    isFetchNextPageError,
   } = useGetConversations(debouncedQuery || undefined);
+  const { sentinelRef, rootRef } = useInfiniteScroll({
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  });
 
   const conversations = data?.pages.flatMap((page) => page.data) ?? [];
+  // 다음 페이지만 실패해도 isError가 true가 되므로, 받은 목록은 그대로 보여 준다
+  const isListError = isError && !data;
 
   const handleClickConversation = (userId: string, messageId: number) => {
     if (debouncedQuery) {
       navigate(`/message/${userId}?highlight=${messageId}`);
     } else {
       navigate(`/message/${userId}`);
-    }
-  };
-
-  const handleScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (
-      el.scrollHeight - el.scrollTop - el.clientHeight < 50 &&
-      hasNextPage &&
-      !isFetchingNextPage
-    ) {
-      fetchNextPage();
     }
   };
 
@@ -63,14 +59,14 @@ const MessageList = () => {
           </span>
         </div>
       )}
-      {!isLoading && isError && (
+      {!isLoading && isListError && (
         <div className="flex w-full flex-1 flex-col items-center justify-center self-stretch">
           <span className="text-[1.4rem] font-[500] leading-[1.5] tracking-[-0.028rem] text-black-60">
             검색 중 오류가 발생했습니다.
           </span>
         </div>
       )}
-      {!isLoading && !isError && conversations.length === 0 && (
+      {!isLoading && !isListError && conversations.length === 0 && (
         <div className="flex w-full flex-1 flex-col items-center justify-center self-stretch">
           <span className="text-[1.6rem] font-[500] leading-[1.5] tracking-[-0.032rem] text-black-60">
             {debouncedQuery
@@ -79,12 +75,8 @@ const MessageList = () => {
           </span>
         </div>
       )}
-      {!isLoading && !isError && conversations.length > 0 && (
-        <div
-          ref={scrollRef}
-          onScroll={handleScroll}
-          className="flex w-full flex-col overflow-y-auto"
-        >
+      {!isLoading && !isListError && conversations.length > 0 && (
+        <div ref={rootRef} className="flex w-full flex-col overflow-y-auto">
           <ul>
             {conversations.map((conversation) => (
               <MessageListItem
@@ -100,6 +92,7 @@ const MessageList = () => {
               />
             ))}
           </ul>
+          <div ref={sentinelRef} />
           {isFetchingNextPage && (
             <div className="flex w-full justify-center py-[1rem]">
               <span className="text-[1.2rem] font-[500] text-black-60">
