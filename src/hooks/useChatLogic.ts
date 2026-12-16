@@ -34,6 +34,7 @@ export interface BubbleGroup {
   key: number;
   messageIds: number[];
   isTemp: boolean;
+  isFailed: boolean;
 }
 
 export interface GroupedMessages {
@@ -301,14 +302,16 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
       }
     });
 
+    const failed = new Set(failedTempIds);
     return dateGroups.map(({ date, messages }) => {
       const bubbleGroups: BubbleGroup[] = [];
       messages.forEach((msg) => {
         const isMine = msg.sender.id === me?.id;
         const time = formatKstHhMm(msg.createdAt);
         const isTemp = msg.id >= TEMP_ID_BASE;
+        const isFailed = failed.has(msg.id);
         const last = bubbleGroups[bubbleGroups.length - 1];
-        if (last && last.isMine === isMine && last.time === time) {
+        if (last && last.isMine === isMine && last.time === time && last.isFailed === isFailed) {
           last.contents.push(msg.content);
           last.messageIds.push(msg.id);
           if (isTemp) last.isTemp = true;
@@ -321,12 +324,13 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
             key: msg.id,
             messageIds: [msg.id],
             isTemp,
+            isFailed,
           });
         }
       });
       return { date, bubbleGroups };
     });
-  }, [allMessages, me?.id]);
+  }, [allMessages, failedTempIds, me?.id]);
 
   // 스크롤 감지 → 바닥 여부 기록 + 위로 올리면 과거 로드 + 내리면 이후 로드
   const handleScroll = () => {
@@ -529,7 +533,6 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
     hasNextPage: hasNextAfterPage,
     partnerInfo,
     groupedMessages,
-    failedTempIds,
     inputValue,
     setInputValue,
     handleScroll,
