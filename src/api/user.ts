@@ -126,9 +126,12 @@ export const getUserTeams = async (userId: string): Promise<TeamResponse[]> => {
 };
 
 // 본인 알림 목록 조회
-export const getNotifications = async () => {
+export const getNotifications = async (
+  cursor?: CursorNotificationResponse['nextCursor'],
+) => {
   const { data } = await axiosInstance.get<CursorNotificationResponse>(
     USERS_ME_NOTIFICATIONS_URL,
+    { params: cursor != null ? { cursor } : {} },
   );
   return data;
 };
