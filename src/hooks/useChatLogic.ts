@@ -2,15 +2,29 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import { useLocation } from 'react-router';
+import { toast } from 'sonner';
 
 import { useGetConversations, useGetMessages, useGetMessagesAfter, useReadConversation } from './useMessage';
 import { useGetUserDetail, useGetUserMe } from './useUser';
 import { TEMP_ID_BASE, useMessageStore } from '../stores/messageStore';
 import type { ConversationResponse, CursorResponse, MessageResponse } from '../types/api/message';
 import { formatKstHhMm, formatKstYyyyMmDd } from '../utils/kst-time';
+import {
+  isHistoryCovering,
+  judgeSendFailures,
+  reconcileTemps,
+  type PendingTemp,
+} from '../utils/tempMessages';
 import { trackEvent } from '../lib/ga';
 
 const HISTORY_REFETCH_DELAY_MS = 800;
+// 판정이 나지 않을 때 기록을 다시 받는 간격. 다 쓰면 판정을 멈춘다
+const JUDGE_REFETCH_DELAYS_MS = [800, 1_500, 3_000];
+
+const clearTimer = (ref: { current: ReturnType<typeof setTimeout> | null }) => {
+  if (ref.current) clearTimeout(ref.current);
+  ref.current = null;
+};
 
 export interface BubbleGroup {
   isMine: boolean;
@@ -53,7 +67,7 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
 
   const [inputValue, setInputValue] = useState('');
 
-  const { realtimeMessages, failedTempIds, appendRealtimeMessage, markTempFailed, queueRetry, publish, removeFailedTemps, requestReconnect } =
+  const { realtimeMessages, failedTempIds, addTempMessage, markTempFailed, queueRetry, publish, removeFailedTemps, requestReconnect } =
     useMessageStore();
   const { mutate: readConversation } = useReadConversation();
 
@@ -66,6 +80,8 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
 
   const {
     data: historyData,
+    dataUpdatedAt: historyUpdatedAt,
+    errorUpdatedAt: historyErrorUpdatedAt,
     fetchPreviousPage,
     hasPreviousPage,
     isFetchingPreviousPage,
@@ -77,6 +93,7 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
   // highlight 모드에서 커서 이후(newer) 메시지를 채우기 위한 AFTER 방향 쿼리
   const {
     data: highlightAfterMessages,
+    dataUpdatedAt: afterUpdatedAt,
     fetchNextPage: fetchNextAfterPage,
     hasNextPage: hasNextAfterPage,
     isFetchingNextPage: isFetchingNextAfterPage,
@@ -96,25 +113,132 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
     return pages.flatMap((page) => page.data);
   }, [highlightAfterMessages]);
 
-  // historyData 또는 afterData 갱신 시 임시 메시지 제거 — 서버에서 확인된 메시지만 제거
+  // highlight 모드면 AFTER 방향을 끝까지 불러와야 최신 메시지가 있다
+  const hasNewestHistory =
+    highlightCursor !== null
+      ? !!highlightAfterMessages && !hasNextAfterPage
+      : !!historyData?.pageParams.includes(undefined);
+  // highlight 모드면 두 쿼리가 모두 갱신돼야 하므로 이른 쪽을 쓴다
+  const historyFetchedAt =
+    highlightCursor !== null ? Math.min(historyUpdatedAt, afterUpdatedAt) : historyUpdatedAt;
+
+  const sendErrorCount = useMessageStore((state) => state.sendErrorCount);
+  const lastSendErrorAt = useMessageStore((state) => state.lastSendErrorAt);
+  const judgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const judgeAttemptRef = useRef(0);
+  const judgedErrorAtRef = useRef<number | null>(null);
+
+  // 기록이 갱신될 때마다 임시 메시지를 확정하고, 전송 오류가 있으면 실패한 메시지를 판정한다
   useEffect(() => {
-    if (historyMessages.length === 0 && afterMessages.length === 0) return;
-    const tempMsgs = useMessageStore
-      .getState()
-      .realtimeMessages.filter((m) => m.id >= TEMP_ID_BASE);
-    if (tempMsgs.length === 0) return;
-    const combined = [...historyMessages, ...afterMessages];
-    const allConfirmed = tempMsgs.every((temp) => {
-      const tempTime = new Date(temp.createdAt).getTime();
-      return combined.some(
-        (h) =>
-          h.content === temp.content &&
-          String(h.sender.id) === String(temp.sender.id) &&
-          Math.abs(new Date(h.createdAt).getTime() - tempTime) < 30_000,
-      );
+    const store = useMessageStore.getState();
+    const failed = new Set(store.failedTempIds);
+    const pendingTemps: PendingTemp[] = store.realtimeMessages.flatMap((m) => {
+      const meta = store.tempMeta[m.id];
+      if (m.id < TEMP_ID_BASE || failed.has(m.id) || meta?.partnerId !== partnerId) return [];
+      return [{ id: m.id, senderId: String(m.sender.id), content: m.content, meta }];
     });
-    if (allConfirmed) useMessageStore.getState().clearTempMessages();
-  }, [historyMessages, afterMessages]);
+    const serverMessages = [...historyMessages, ...afterMessages];
+    const { confirmed, missing } = reconcileTemps(
+      pendingTemps,
+      serverMessages,
+      new Set(store.claimedMessageIds),
+    );
+    store.confirmTemps(confirmed);
+
+    if (sendErrorCount === 0 || lastSendErrorAt === null) {
+      clearTimer(judgeTimerRef);
+      judgeAttemptRef.current = 0;
+      judgedErrorAtRef.current = null;
+      return;
+    }
+    if (judgedErrorAtRef.current !== lastSendErrorAt) {
+      judgedErrorAtRef.current = lastSendErrorAt;
+      judgeAttemptRef.current = 0;
+      clearTimer(judgeTimerRef);
+    }
+
+    // 포기한 메시지를 계속 세면 이후 실패를 판정하지 못한다
+    const unresolved = new Set(store.unresolvedTempIds);
+    const judgeable = missing.filter((t) => !unresolved.has(t.id));
+    const beforeError = judgeable.filter((t) => t.meta.sentAt <= lastSendErrorAt);
+    const oldestId = serverMessages.reduce<number | undefined>(
+      (min, m) => (min === undefined || m.id < min ? m.id : min),
+      undefined,
+    );
+    const covered = beforeError.every((t) =>
+      isHistoryCovering({
+        hasNewest: hasNewestHistory,
+        hasOlder: !!hasPreviousPage,
+        oldestId,
+        baselineId: t.meta.baselineId,
+      }),
+    );
+    // 오류가 온 뒤에 받은 기록으로만 판정한다
+    const verdict =
+      covered && historyFetchedAt > lastSendErrorAt
+        ? judgeSendFailures({
+            missing: judgeable,
+            errorCount: sendErrorCount,
+            lastErrorAt: lastSendErrorAt,
+          })
+        : ({ type: 'wait' } as const);
+
+    const finish = (unresolvedIds: number[]) => {
+      clearTimer(judgeTimerRef);
+      judgeAttemptRef.current = 0;
+      store.resetSendErrors();
+      store.markTempsUnresolved(unresolvedIds);
+      if (unresolvedIds.length > 0) {
+        toast.error('전송 결과를 확인하지 못했어요. 새로고침해 주세요.', {
+          id: 'message-send-unresolved',
+        });
+      }
+    };
+
+    if (verdict.type === 'fail') {
+      store.markTempsFailed(verdict.tempIds);
+      finish([]);
+    } else if (verdict.type === 'give-up') {
+      finish(beforeError.map((t) => t.id));
+    } else if (verdict.type === 'wait' && !judgeTimerRef.current) {
+      const delay = JUDGE_REFETCH_DELAYS_MS[judgeAttemptRef.current];
+      if (delay === undefined) {
+        finish(beforeError.map((t) => t.id));
+        return;
+      }
+      judgeAttemptRef.current += 1;
+      judgeTimerRef.current = setTimeout(() => {
+        judgeTimerRef.current = null;
+        queryClient.invalidateQueries({ queryKey: ['messages', partnerId] });
+      }, delay);
+    }
+  }, [
+    historyMessages,
+    afterMessages,
+    historyFetchedAt,
+    historyErrorUpdatedAt,
+    hasNewestHistory,
+    hasPreviousPage,
+    sendErrorCount,
+    lastSendErrorAt,
+    partnerId,
+    queryClient,
+  ]);
+
+  // 판정 대기 메시지를 두고 대화방을 떠나면, 그 오류가 늦게 와도 다음 방에서 세지 않는다
+  useEffect(() => {
+    return () => {
+      clearTimer(judgeTimerRef);
+      judgeAttemptRef.current = 0;
+      judgedErrorAtRef.current = null;
+      const store = useMessageStore.getState();
+      const failed = new Set(store.failedTempIds);
+      const hasPending = store.realtimeMessages.some(
+        (m) => store.tempMeta[m.id]?.partnerId === partnerId && !failed.has(m.id),
+      );
+      if (hasPending) store.quarantineSendErrors(Date.now());
+    };
+  }, [partnerId]);
 
   // messageId 기준 deduplication + 현재 파트너 메시지만 포함
   const allMessages: MessageResponse[] = useMemo(() => {
@@ -303,7 +427,11 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
 
     // 전송 즉시 임시 메시지로 화면에 표시
     if (me) {
-      appendRealtimeMessage({
+      const baselineId = allMessages.reduce(
+        (max, m) => (m.id < TEMP_ID_BASE && m.id > max ? m.id : max),
+        0,
+      );
+      addTempMessage({
         id: tempId,
         sender: {
           id: me.id,
@@ -315,7 +443,7 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
         content,
         createdAt: createdAt,
         readAt: null,
-      });
+      }, { partnerId, sentAt: now, baselineId });
 
       // 대화 목록 낙관적 업데이트
       const updatedLastMessage = { id: tempId, content, createdAt: createdAt };
