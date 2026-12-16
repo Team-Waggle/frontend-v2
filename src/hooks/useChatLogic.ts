@@ -67,7 +67,7 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
 
   const [inputValue, setInputValue] = useState('');
 
-  const { realtimeMessages, failedTempIds, addTempMessage, markTempFailed, queueRetry, publish, removeFailedTemps, requestReconnect } =
+  const { realtimeMessages, failedTempIds, addTempMessage, markTempFailed, queueRetry, publish, requestReconnect } =
     useMessageStore();
   const { mutate: readConversation } = useReadConversation();
 
@@ -420,7 +420,6 @@ export const useChatLogic = (partnerId: string, highlight?: string | null) => {
 
     lastSentAtRef.current = now;
     setInputValue('');
-    removeFailedTemps();
 
     const tempId = TEMP_ID_BASE + (++tempIdCounterRef.current);
     const createdAt = new Date().toISOString();

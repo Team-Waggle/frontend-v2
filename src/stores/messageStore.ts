@@ -49,7 +49,6 @@ interface MessageStore {
   addTempMessage: (msg: MessageResponse, meta: TempMeta) => void;
   clearRealtimeMessages: () => void;
   confirmTemps: (pairs: { tempId: number; messageId: number }[]) => void;
-  removeFailedTemps: () => void;
   markTempFailed: (tempId: number) => void;
   markTempsFailed: (tempIds: number[]) => void;
   markTempsUnresolved: (tempIds: number[]) => void;
@@ -129,18 +128,6 @@ export const useMessageStore = create<MessageStore>((set, get) => ({
       };
     });
   },
-
-  removeFailedTemps: () =>
-    set((state) => {
-      const failed = new Set(state.failedTempIds);
-      const tempMeta = { ...state.tempMeta };
-      failed.forEach((id) => delete tempMeta[id]);
-      return {
-        realtimeMessages: state.realtimeMessages.filter((m) => !failed.has(m.id)),
-        failedTempIds: [],
-        tempMeta,
-      };
-    }),
 
   markTempsFailed: (tempIds) =>
     set((state) => ({
