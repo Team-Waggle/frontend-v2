@@ -35,6 +35,13 @@ export const seedSignedInUser = () => {
     id: 1,
     content: SECRET,
   } as MessageResponse);
+  messageStore.addTempMessage(
+    { id: 9_000_000_000_002, content: SECRET } as MessageResponse,
+    { partnerId: 'user-b', sentAt: 1, baselineId: 0 },
+  );
+  messageStore.confirmTemps([{ tempId: 9_000_000_000_003, messageId: 2 }]);
+  messageStore.recordSendError(1);
+  messageStore.markTempsUnresolved([9_000_000_000_002]);
   messageStore.queueRetry('user-b', SECRET, 9_000_000_000_001);
   messageStore.markTempFailed(9_000_000_000_001);
   messageStore.requestReconnect();
@@ -52,6 +59,10 @@ export const readUserData = () => {
     persistedCache: sessionStorage.getItem(PERSISTED_CACHE_KEY),
     realtimeMessages: messageStore.realtimeMessages,
     failedTempIds: messageStore.failedTempIds,
+    tempMeta: messageStore.tempMeta,
+    claimedMessageIds: messageStore.claimedMessageIds,
+    unresolvedTempIds: messageStore.unresolvedTempIds,
+    sendErrorCount: messageStore.sendErrorCount,
     pendingRetry: messageStore.pendingRetry,
     reconnectPending: messageStore.reconnectPending,
     isPendingTerms:
@@ -66,6 +77,10 @@ export const EMPTY_USER_DATA = {
   persistedCache: null,
   realtimeMessages: [],
   failedTempIds: [],
+  tempMeta: {},
+  claimedMessageIds: [],
+  unresolvedTempIds: [],
+  sendErrorCount: 0,
   pendingRetry: [],
   reconnectPending: false,
   isPendingTerms: false,

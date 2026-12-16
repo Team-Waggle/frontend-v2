@@ -8,7 +8,6 @@ interface MessageScrollAreaProps {
   onScroll: () => void;
   isFetchingPreviousPage: boolean;
   groupedMessages: GroupedMessages[];
-  failedTempIds: number[];
   variant?: 'default' | 'modal';
   withAnchors?: boolean;
   className?: string;
@@ -20,7 +19,6 @@ const MessageScrollArea = ({
   onScroll,
   isFetchingPreviousPage,
   groupedMessages,
-  failedTempIds,
   variant = 'default',
   withAnchors = false,
   className,
@@ -54,7 +52,7 @@ const MessageScrollArea = ({
                         tempId: String(group.key),
                         content: group.contents[0],
                         createdAt: new Date().toISOString(),
-                        status: failedTempIds.includes(group.key) ? 'failed' : 'sending',
+                        status: group.isFailed ? 'failed' : 'sending',
                       }
                     : undefined
                 }

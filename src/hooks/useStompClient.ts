@@ -5,6 +5,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { useAuthStore } from '../stores/authStore';
 import { useMessageStore } from '../stores/messageStore';
 import { getWsToken } from '../api/message';
+import { handleSendErrorFrame } from '../utils/messageSendError';
 import type {
   ConversationResponse,
   CursorResponse,
@@ -108,6 +109,11 @@ export const useStompClient = (partnerId?: string) => {
               }
             }
             isFirstConnectRef.current = false;
+
+            // 서버는 전송 실패만 알려 준다. 성공 응답은 없다
+            client.subscribe('/user/queue/errors', (frame) => {
+              handleSendErrorFrame(frame.body);
+            });
 
             client.subscribe('/user/queue/messages', (frame) => {
               let msg: MessageResponse;
