@@ -6,10 +6,9 @@ import { formatCommentCreatedAt } from '../../utils/kst-time';
 import { getByteLength } from '../../utils/getByteLength';
 import {
   useDeleteComment,
-  useLikeComment,
-  useUnlikeComment,
   useUpdateComment,
 } from '../../hooks/useComment';
+import { useToggleCommentLike } from '../../hooks/useLikeToggle';
 import { FieldTextarea } from '../Field/FieldBody';
 import type { CommentResponse } from '../../types/api/comment';
 import DecisionModal from '../Modal/DecisionModal';
@@ -36,8 +35,7 @@ const CommentItem = ({ comment, postId, myUserId }: CommentItemProps) => {
     useState(false);
 
   const { mutate: deleteComment } = useDeleteComment(comment.id, postId!);
-  const { mutate: likeComment } = useLikeComment(comment.id);
-  const { mutate: unlikeComment } = useUnlikeComment(comment.id);
+  const toggleCommentLike = useToggleCommentLike();
   const { mutate: updateComment, isPending: isUpdating } = useUpdateComment(
     comment.id,
   );
@@ -107,11 +105,11 @@ const CommentItem = ({ comment, postId, myUserId }: CommentItemProps) => {
             <IconWrapper
               onClick={() => {
                 if (comment.user.id === myUserId) return;
-                if (comment.liked) {
-                  unlikeComment();
-                } else {
-                  likeComment();
-                }
+                toggleCommentLike(
+                  postId ?? comment.postId,
+                  comment.id,
+                  comment.liked,
+                );
               }}
               color="transparent"
               className={`!h-[3.6rem] !w-[3.6rem] ${comment.user.id === myUserId && 'cursor-default'}`}
