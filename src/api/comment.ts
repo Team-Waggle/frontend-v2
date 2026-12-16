@@ -4,6 +4,7 @@ import {
   COMMENTS_LIKE_URL,
   COMMENT_URL,
 } from '../constants/endpoint';
+import type { LikeResponse } from '../types/api/like';
 
 // 댓글 수정
 export const updateComment = async (commentId: number, postData: object) => {
@@ -34,12 +35,16 @@ export const postComment = async (postId: number, commentData: object) => {
 
 // 댓글 좋아요
 export const likeComment = async (commentId: number) => {
-  const { data } = await axiosInstance.put(COMMENTS_LIKE_URL(commentId));
+  const { data } = await axiosInstance.put<LikeResponse>(
+    COMMENTS_LIKE_URL(commentId),
+  );
   return data;
 };
 
 // 댓글 좋아요 취소
 export const unlikeComment = async (commentId: number) => {
-  const { data } = await axiosInstance.delete(COMMENTS_LIKE_URL(commentId));
+  const { data } = await axiosInstance.delete<LikeResponse>(
+    COMMENTS_LIKE_URL(commentId),
+  );
   return data;
 };
