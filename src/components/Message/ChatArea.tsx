@@ -23,7 +23,6 @@ const ChatArea = ({ partnerId }: { partnerId: string }) => {
     isFetchingPreviousPage,
     partnerInfo,
     groupedMessages,
-    failedTempIds,
     inputValue,
     setInputValue,
     handleScroll,
@@ -78,7 +77,6 @@ const ChatArea = ({ partnerId }: { partnerId: string }) => {
         onScroll={handleScroll}
         isFetchingPreviousPage={isFetchingPreviousPage}
         groupedMessages={groupedMessages}
-        failedTempIds={failedTempIds}
         withAnchors
         partnerId={partnerId}
         className="flex min-h-0 flex-1 flex-col gap-[1rem] overflow-y-auto pb-[10rem] pl-[1.2rem] pr-[2.8rem] pt-[2rem] scrollbar-hide max-sm:pt-[3.2rem] max-sm:pb-[14.8rem] max-sm:px-[0.8rem]"

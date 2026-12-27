@@ -21,7 +21,6 @@ const ModalChatView = ({ partnerId }: { partnerId: string }) => {
     isFetchingPreviousPage,
     partnerInfo,
     groupedMessages,
-    failedTempIds,
     inputValue,
     setInputValue,
     handleScroll,
@@ -68,7 +67,6 @@ const ModalChatView = ({ partnerId }: { partnerId: string }) => {
         onScroll={handleScroll}
         isFetchingPreviousPage={isFetchingPreviousPage}
         groupedMessages={groupedMessages}
-        failedTempIds={failedTempIds}
         variant="modal"
         className="flex w-[36rem] flex-1 flex-col gap-[1rem] overflow-y-auto py-[1.2rem] pt-[1.6rem] scrollbar-hide"
       />
