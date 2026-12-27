@@ -2,9 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteComment,
   getComment,
-  likeComment,
   postComment,
-  unlikeComment,
   updateComment,
 } from '../api/comment';
 
@@ -57,28 +55,6 @@ export const useCreateComment = () => {
     },
     onError: (err) => {
       console.error(err);
-    },
-  });
-};
-
-// 댓글 좋아요
-export const useLikeComment = (commentId: number) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => likeComment(commentId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['comment'] });
-    },
-  });
-};
-
-// 댓글 좋아요 취소
-export const useUnlikeComment = (commentId: number) => {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => unlikeComment(commentId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['comment'] });
     },
   });
 };

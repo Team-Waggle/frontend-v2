@@ -5,10 +5,9 @@ import { toast } from 'sonner';
 import {
   useDeletePost,
   useGetPostDetail,
-  useLikePost,
   usePatchPostClose,
-  useUnlikePost,
 } from '../hooks/usePost';
+import { useTogglePostLike } from '../hooks/useLikeToggle';
 import { useGetUserMe } from '../hooks/useUser';
 import usePostDetailApplyButtonPosition from '../hooks/usePostDetailApplyButtonPosition';
 import usePostDetailFloatingSideCard from '../hooks/usePostDetailFloatingSideCard';
@@ -104,15 +103,14 @@ const PostDetailPage = () => {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [isLiked, setIsLiked] = useState(false);
 
   const { accessToken } = useAuthStore();
 
   const { data: postDetail } = useGetPostDetail(parsedPostId);
   const { data: me } = useGetUserMe();
   const { mutate: patchPostClose, isPending: isClosing } = usePatchPostClose();
-  const { mutate: likePostMutate } = useLikePost();
-  const { mutate: unlikePostMutate } = useUnlikePost();
+  const togglePostLike = useTogglePostLike();
+  const isLiked = Boolean(postDetail?.liked);
   const { mutate: deletePostMutate, isPending: isDeletingPost } = useDeletePost(
     postDetail?.team?.id ?? 0,
   );
@@ -135,10 +133,6 @@ const PostDetailPage = () => {
   useEffect(() => {
     return () => setToastCenterX(null);
   }, [setToastCenterX]);
-
-  useEffect(() => {
-    setIsLiked(Boolean(postDetail?.liked));
-  }, [postDetail?.liked]);
 
   const deadlineLabel = formatDeadlineBadge(postDetail?.deadline);
 
@@ -313,16 +307,7 @@ const PostDetailPage = () => {
                             return;
                           }
 
-                          const nextIsLiked = !isLiked;
-                          setIsLiked(nextIsLiked);
-
-                          const revert = () => setIsLiked(!nextIsLiked);
-
-                          if (nextIsLiked) {
-                            likePostMutate(parsedPostId, { onError: revert });
-                          } else {
-                            unlikePostMutate(parsedPostId, { onError: revert });
-                          }
+                          togglePostLike(parsedPostId, isLiked);
                         }}
                       >
                         {isLiked ? (

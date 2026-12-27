@@ -8,6 +8,7 @@ import {
   POSTS_LIKE_URL,
 } from '../constants/endpoint';
 
+import type { LikeResponse } from '../types/api/like';
 import type {
   GetPostsParams,
   CursorResponsePostDetailResponse,
@@ -80,11 +81,17 @@ export const deletePost = async (postId: number): Promise<void> => {
 };
 
 // 모집글 좋아요
-export const likePost = async (postId: number): Promise<void> => {
-  await axiosInstance.put(POSTS_LIKE_URL(postId));
+export const likePost = async (postId: number) => {
+  const { data } = await axiosInstance.put<LikeResponse>(
+    POSTS_LIKE_URL(postId),
+  );
+  return data;
 };
 
 // 모집글 좋아요 취소
-export const unlikePost = async (postId: number): Promise<void> => {
-  await axiosInstance.delete(POSTS_LIKE_URL(postId));
+export const unlikePost = async (postId: number) => {
+  const { data } = await axiosInstance.delete<LikeResponse>(
+    POSTS_LIKE_URL(postId),
+  );
+  return data;
 };

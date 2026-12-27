@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import MainCardTag from './MainCardTag';
 import { SkillIconLarge } from '../../../../utils/SkillIcon';
@@ -6,7 +6,7 @@ import { toSkillLabel } from '../../../../utils/skill';
 import { POSITION_CONVERTER } from '../../../../utils/position';
 import { formatDeadlineBadge } from '../../../../utils/kst-time';
 import { formatCountBadge } from '../../../../utils/format';
-import { useLikePost, useUnlikePost } from '../../../../hooks/usePost';
+import { useTogglePostLike } from '../../../../hooks/useLikeToggle';
 import { useAuthStore } from '../../../../stores/authStore';
 import LoginModal from '../../../Modal/LoginModal';
 
@@ -42,7 +42,6 @@ interface MainCardProps {
   isLiked?: boolean;
   isMyPost?: boolean;
   onClick?: () => void;
-  onLikeClick?: (nextIsLiked: boolean) => void;
 }
 
 const MainCard = ({
@@ -61,19 +60,12 @@ const MainCard = ({
   mainCardDeadline,
   className,
   onClick,
-  onLikeClick,
 }: MainCardProps) => {
-  const [liked, setLiked] = useState(isLiked);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
   const deadlineLabel = formatDeadlineBadge(mainCardDeadline);
 
-  useEffect(() => {
-    setLiked(isLiked);
-  }, [isLiked]);
-
   const { accessToken } = useAuthStore();
-  const { mutate: likePostMutate } = useLikePost();
-  const { mutate: unlikePostMutate } = useUnlikePost();
+  const togglePostLike = useTogglePostLike();
 
   const handleLikeClick = () => {
     if (!accessToken) {
@@ -81,19 +73,9 @@ const MainCard = ({
       return;
     }
 
-    const nextIsLiked = !liked;
-    setLiked(nextIsLiked);
-    onLikeClick?.(nextIsLiked);
-
     if (!postId) return;
 
-    const revert = () => setLiked(!nextIsLiked);
-
-    if (nextIsLiked) {
-      likePostMutate(postId, { onError: revert });
-    } else {
-      unlikePostMutate(postId, { onError: revert });
-    }
+    togglePostLike(postId, isLiked);
   };
 
   const baseStyle =
@@ -131,8 +113,8 @@ const MainCard = ({
             <span
               role="button"
               tabIndex={0}
-              aria-pressed={liked}
-              aria-label={liked ? '좋아요 취소' : '좋아요'}
+              aria-pressed={isLiked}
+              aria-label={isLiked ? '좋아요 취소' : '좋아요'}
               className="flex aspect-square h-[2rem] w-[2rem] shrink-0"
               onClick={(e) => {
                 e.stopPropagation();
@@ -146,7 +128,7 @@ const MainCard = ({
                 }
               }}
             >
-              {liked ? (
+              {isLiked ? (
                 <HeartFillIcon className="h-full w-full text-blue-60" />
               ) : (
                 <HeartIcon className="h-full w-full text-black-100" />
